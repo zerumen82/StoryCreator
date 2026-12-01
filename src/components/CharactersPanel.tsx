@@ -5,6 +5,7 @@ import type { Character } from '../types'
 import EntityModal from './EntityModal'
 import RelationshipsModal from './RelationshipsModal'
 import { useToastStore } from '../store/toastStore'
+import { askConfirm } from '../store/confirmStore'
 
 const emptyCharacter: Omit<Character, 'id' | 'createdAt' | 'updatedAt'> = {
   name: '',
@@ -161,10 +162,10 @@ export default function CharactersPanel() {
                       <span className="block text-xs text-indigo-300/80 mt-0.5">💼 {char.occupation}</span>
                     )}
                   </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button onClick={() => openRelationships(char.id)} className="px-2 py-1 bg-violet-700 hover:bg-violet-600 rounded text-xs" title="Definir relaciones con otros personajes">🔗 Relaciones</button>
                     <button onClick={() => openEdit(char)} className="px-2 py-1 bg-gray-800 hover:bg-gray-700 rounded text-xs">Editar</button>
-                    {!isUser && <button onClick={() => { if (window.confirm('¿Borrar este personaje?')) deleteCharacter(char.id) }} className="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs">Borrar</button>}
+                    {!isUser && <button onClick={async () => { if (await askConfirm({ title: 'Borrar personaje', message: '¿Borrar este personaje? Se perderán sus datos.' })) deleteCharacter(char.id) }} className="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs">Borrar</button>}
                   </div>
                 </div>
                 {isUser ? (
@@ -218,6 +219,7 @@ export default function CharactersPanel() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onSubmit={handleSave}
+        submitDisabled={!form.name.trim()}
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

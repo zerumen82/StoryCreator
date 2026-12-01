@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as db from './repositories'
+import { useToastStore } from '../store/toastStore'
 
 describe('repositories (characters)', () => {
   beforeEach(() => localStorage.clear())
@@ -17,6 +18,19 @@ describe('repositories (characters)', () => {
     expect(db.getCharacter(c.id)?.name).toBe('Robert')
     db.deleteCharacter(c.id)
     expect(db.getCharacter(c.id)).toBeUndefined()
+  })
+
+  it('does not report success when localStorage rejects a write', () => {
+    const originalSetItem = Storage.prototype.setItem
+    Storage.prototype.setItem = () => { throw new DOMException('Quota exceeded', 'QuotaExceededError') }
+    useToastStore.setState({ toasts: [] })
+    try {
+      expect(() => db.createCharacter({ name: 'Sin guardar', description: '', image: null, traits: [], backstory: '', role: 'minor', age: '', gender: '', height: '', weight: '', build: '', skinColor: '', hairColor: '', eyeColor: '', marks: '', occupation: '' })).toThrow('Quota exceeded')
+      expect(db.getAllCharacters()).toHaveLength(0)
+      expect(useToastStore.getState().toasts.some((toast) => toast.type === 'error')).toBe(true)
+    } finally {
+      Storage.prototype.setItem = originalSetItem
+    }
   })
 })
 

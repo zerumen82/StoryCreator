@@ -38,7 +38,7 @@ export default function PhotoCaptionPanel() {
       const reader = new FileReader()
       reader.onload = () => {
         const img = new Image()
-        img.onload = () => {
+        img.onload = async () => {
           const maxDim = 1280
           let { width, height } = img
           if (width > maxDim || height > maxDim) {
@@ -51,7 +51,11 @@ export default function PhotoCaptionPanel() {
           canvas.height = height
           const ctx = canvas.getContext('2d')
           if (ctx) ctx.drawImage(img, 0, 0, width, height)
-          addImage({ dataUrl: canvas.toDataURL('image/jpeg', 0.85), caption: '', prompt: '' })
+          try {
+            await addImage({ dataUrl: canvas.toDataURL('image/jpeg', 0.85), caption: '', prompt: '' })
+          } catch (cause) {
+            setError(cause instanceof Error ? cause.message : 'No se pudo guardar la foto')
+          }
         }
         img.src = reader.result as string
       }
@@ -161,10 +165,15 @@ export default function PhotoCaptionPanel() {
 
   useEffect(() => { renderCaptionOnImage() }, [renderCaptionOnImage])
 
-  const saveCaptionedImage = () => {
+  const saveCaptionedImage = async () => {
     if (!canvasRef.current) return
     const dataUrl = canvasRef.current.toDataURL('image/png')
-    addImage({ dataUrl, caption: customCaption, prompt: `Caption: ${customCaption} | Style: ${selectedStyle.name}` })
+    try {
+      await addImage({ dataUrl, caption: customCaption, prompt: `Caption: ${customCaption} | Style: ${selectedStyle.name}` })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo guardar la imagen')
+      return
+    }
     // Aprender el estilo de caption que le gusta al usuario
     try {
       useMemoryStore.getState().addMemory(
@@ -181,7 +190,9 @@ export default function PhotoCaptionPanel() {
     if (!currentImage) return
     const ids = currentImage.characterIds || []
     const next = ids.includes(charId) ? ids.filter((id) => id !== charId) : [...ids, charId]
-    updateImage(currentImage.id, { characterIds: next })
+    updateImage(currentImage.id, { characterIds: next }).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : 'No se pudieron guardar los personajes')
+    })
   }
 
   return (

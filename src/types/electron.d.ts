@@ -16,6 +16,9 @@ declare global {
         clear: () => Promise<{ ok?: boolean; error?: string }>
       }
       version?: () => Promise<{ version: string }>
+      pdf?: {
+        export: (html: string, title: string) => Promise<{ ok?: boolean; path?: string; canceled?: boolean; error?: string }>
+      }
     }
   }
 }

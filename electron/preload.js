@@ -14,4 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     clear: () => ipcRenderer.invoke('log:clear'),
   },
   version: () => ipcRenderer.invoke('app:version'),
+  pdf: {
+    export: (html, title) => ipcRenderer.invoke('pdf:export', html, title),
+  },
 })

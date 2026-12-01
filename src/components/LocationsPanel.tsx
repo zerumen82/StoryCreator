@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocationStore } from '../store/locationStore'
 import type { Location } from '../types'
 import EntityModal from './EntityModal'
+import { askConfirm } from '../store/confirmStore'
 
 const emptyLocation: Omit<Location, 'id' | 'createdAt' | 'updatedAt'> = {
   name: '',
@@ -36,6 +37,9 @@ export default function LocationsPanel() {
     setModalOpen(true)
   }
 
+  const term = search.trim().toLowerCase()
+  const filteredLocations = locations.filter((l) => !term || l.name.toLowerCase().includes(term))
+
   const handleSave = () => {
     if (!form.name.trim()) return
     if (editingId) {
@@ -64,7 +68,7 @@ export default function LocationsPanel() {
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {locations.filter((l) => !search.trim() || l.name.toLowerCase().includes(search.trim().toLowerCase())).map((loc) => (
+          {filteredLocations.map((loc) => (
             <div key={loc.id} className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden space-y-3 group">
               {loc.image && <img src={loc.image} alt={loc.name} className="w-full h-40 object-cover" />}
               <div className="p-4 space-y-2">
@@ -73,9 +77,9 @@ export default function LocationsPanel() {
                     <h3 className="font-semibold text-lg">{loc.name || 'Sin nombre'}</h3>
                     <span className="text-xs text-gray-500 capitalize">{loc.type}</span>
                   </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button onClick={() => openEdit(loc)} className="px-2 py-1 bg-gray-800 hover:bg-gray-700 rounded text-xs">Editar</button>
-                    <button onClick={() => { if (window.confirm('¿Borrar esta localización?')) deleteLocation(loc.id) }} className="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs">Borrar</button>
+                    <button onClick={async () => { if (await askConfirm({ title: 'Borrar localización', message: '¿Borrar esta localización?' })) deleteLocation(loc.id) }} className="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs">Borrar</button>
                   </div>
                 </div>
                 <p className="text-sm text-gray-400 line-clamp-2">{loc.description}</p>
@@ -85,6 +89,12 @@ export default function LocationsPanel() {
           ))}
         </div>
 
+        {locations.length > 0 && filteredLocations.length === 0 && (
+          <div className="text-center py-20 text-gray-500">
+            <p className="text-4xl mb-4">🔍</p>
+            <p>Sin resultados para "{search}".</p>
+          </div>
+        )}
         {locations.length === 0 && (
           <div className="text-center py-20 text-gray-500">
             <p className="text-4xl mb-4">📍</p>
@@ -98,6 +108,7 @@ export default function LocationsPanel() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onSubmit={handleSave}
+        submitDisabled={!form.name.trim()}
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

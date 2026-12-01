@@ -9,14 +9,6 @@ export default function LogPanel() {
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState<'main' | 'app'>('main')
 
-  const hasMainBridge = (() => {
-    try {
-      return !!window.electronAPI?.log
-    } catch {
-      return false
-    }
-  })()
-
   const loadMain = useCallback(async () => {
     try {
       const api = window.electronAPI?.log

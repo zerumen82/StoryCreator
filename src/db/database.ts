@@ -2,6 +2,7 @@
 // Funciona en: Vite dev (navegador), Electron renderer y build empaquetado.
 // Antes usaba better-sqlite3 + electron directamente en el renderer y Vite lo
 // externalizaba -> la app arrancaba y la DB reventaba. Ahora todo va a localStorage.
+import { useToastStore } from '../store/toastStore'
 
 const PREFIX = 'storycreator:'
 
@@ -20,6 +21,8 @@ export function saveTable(name: string, data: unknown): void {
     localStorage.setItem(PREFIX + name, JSON.stringify(data))
   } catch (e) {
     console.error('[db] No se pudo guardar', name, e)
+    useToastStore.getState().show(`No se pudo guardar ${name}. Revisa el espacio disponible.`, 'error')
+    throw e
   }
 }
 

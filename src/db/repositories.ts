@@ -420,11 +420,14 @@ export function deleteStory(id: string): void {
 // ==================== AI MEMORY ====================
 
 export interface MemoryRow {
-  id: string; type: string; content: string; relevance: number; created_at: number
+  id: string; type: string; content: string; relevance: number; created_at: number; character_id?: string
 }
 
-export function addMemory(type: string, content: string, relevance: number = 1.0): string {
-  const row: MemoryRow = { id: generateId(), type, content, relevance, created_at: Date.now() }
+export function addMemory(type: string, content: string, relevance: number = 1.0, characterId?: string): string {
+  const row: MemoryRow = {
+    id: generateId(), type, content, relevance, created_at: Date.now(),
+    ...(characterId ? { character_id: characterId } : {}),
+  }
   const rows = read<MemoryRow[]>(K.memories, [])
   rows.push(row)
   write(K.memories, rows)

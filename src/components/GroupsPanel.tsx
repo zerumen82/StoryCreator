@@ -3,6 +3,7 @@ import { useGroupStore } from '../store/groupStore'
 import { useCharacterStore } from '../store/characterStore'
 import type { Group } from '../types'
 import EntityModal from './EntityModal'
+import { askConfirm } from '../store/confirmStore'
 
 const emptyGroup: Omit<Group, 'id' | 'createdAt' | 'updatedAt'> = {
   name: '',
@@ -19,6 +20,7 @@ export default function GroupsPanel() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyGroup)
   const [modalOpen, setModalOpen] = useState(false)
+  const [search, setSearch] = useState('')
 
   const openCreate = () => {
     setEditingId(null)
@@ -49,6 +51,16 @@ export default function GroupsPanel() {
     setModalOpen(false)
   }
 
+  const term = search.trim().toLowerCase()
+  const filteredGroups = groups.filter((group) => {
+    if (!term) return true
+    const memberNames = group.memberIds
+      .map((id) => characters.find((c) => c.id === id)?.name || '')
+      .join(' ')
+    return [group.name, group.theme, group.purpose, group.description, memberNames]
+      .some((value) => (value || '').toLowerCase().includes(term))
+  })
+
   const toggleMember = (charId: string) => {
     setForm({
       ...form,
@@ -68,8 +80,15 @@ export default function GroupsPanel() {
           </button>
         </div>
 
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar grupo por nombre, temática o miembro..."
+          className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+        />
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {groups.map((group) => {
+          {filteredGroups.map((group) => {
             const memberNames = group.memberIds
               .map((id) => characters.find((c) => c.id === id)?.name || 'Desconocido')
               .join(', ')
@@ -82,9 +101,9 @@ export default function GroupsPanel() {
                       <h3 className="font-semibold text-lg">{group.name || 'Sin nombre'}</h3>
                       {group.theme && <span className="text-xs text-indigo-400">{group.theme}</span>}
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <button onClick={() => openEdit(group)} className="px-2 py-1 bg-gray-800 hover:bg-gray-700 rounded text-xs">Editar</button>
-                      <button onClick={() => { if (window.confirm('¿Borrar este grupo?')) deleteGroup(group.id) }} className="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs">Borrar</button>
+                      <button onClick={async () => { if (await askConfirm({ title: 'Borrar grupo', message: '¿Borrar este grupo?' })) deleteGroup(group.id) }} className="px-2 py-1 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs">Borrar</button>
                     </div>
                   </div>
                   <p className="text-sm text-gray-400 line-clamp-2">{group.description}</p>
@@ -96,6 +115,12 @@ export default function GroupsPanel() {
           })}
         </div>
 
+        {groups.length > 0 && filteredGroups.length === 0 && (
+          <div className="text-center py-20 text-gray-500">
+            <p className="text-4xl mb-4">🔍</p>
+            <p>Sin resultados para "{search}".</p>
+          </div>
+        )}
         {groups.length === 0 && (
           <div className="text-center py-20 text-gray-500">
             <p className="text-4xl mb-4">👥</p>
@@ -109,6 +134,7 @@ export default function GroupsPanel() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onSubmit={handleSave}
+        submitDisabled={!form.name.trim()}
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

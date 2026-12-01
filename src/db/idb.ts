@@ -25,40 +25,36 @@ export async function idbGetAllImages(): Promise<unknown[]> {
     const tx = db.transaction(STORE, 'readonly')
     const store = tx.objectStore(STORE)
     const req = store.getAll()
-    req.onsuccess = () => resolve(req.result || [])
-    req.onerror = () => reject(req.error)
+    tx.oncomplete = () => { db.close(); resolve(req.result || []) }
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Lectura de imágenes cancelada')) }
+    tx.onerror = () => { db.close(); reject(tx.error || req.error) }
+  })
+}
+
+async function writeTransaction(action: (store: IDBObjectStore) => void): Promise<void> {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite')
+      tx.oncomplete = () => { db.close(); resolve() }
+      tx.onabort = () => { db.close(); reject(tx.error || new Error('Escritura de imágenes cancelada')) }
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('Error al escribir imágenes')) }
+      action(tx.objectStore(STORE))
+    } catch (error) {
+      db.close()
+      reject(error)
+    }
   })
 }
 
 export async function idbPutImage(image: unknown): Promise<void> {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
-    const req = store.put(image)
-    req.onsuccess = () => resolve()
-    req.onerror = () => reject(req.error)
-  })
+  return writeTransaction((store) => { store.put(image) })
 }
 
 export async function idbDeleteImage(id: string): Promise<void> {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
-    const req = store.delete(id)
-    req.onsuccess = () => resolve()
-    req.onerror = () => reject(req.error)
-  })
+  return writeTransaction((store) => { store.delete(id) })
 }
 
 export async function idbClearImages(): Promise<void> {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
-    const req = store.clear()
-    req.onsuccess = () => resolve()
-    req.onerror = () => reject(req.error)
-  })
+  return writeTransaction((store) => { store.clear() })
 }

@@ -48,6 +48,36 @@ export const STORY_TAG_SUGGESTIONS = [
   'final feliz',
 ]
 
+function cloudUrl(endpoint: string, resource: string): string {
+  const base = endpoint.trim().replace(/\/+$/, '')
+  const versioned = /\/v1$/i.test(base) ? base : `${base}/v1`
+  return `${versioned}/${resource}`
+}
+
+function streamContent(line: string, provider: AIConfig['provider']): string | null {
+  const trimmed = line.trim()
+  if (!trimmed) return null
+  const data = provider === 'ollama'
+    ? trimmed
+    : trimmed.startsWith('data:') ? trimmed.slice(5).trim() : ''
+  if (!data || data === '[DONE]') return null
+  let json: Record<string, unknown>
+  try {
+    json = JSON.parse(data)
+  } catch {
+    return null
+  }
+  if (json.error) {
+    const error = json.error as { message?: string } | string
+    const detail = typeof error === 'string' ? error : error.message || 'Error del proveedor'
+    throw new Error(`AI stream failed: ${detail.slice(0, 200)}`)
+  }
+  const content = provider === 'ollama'
+    ? (json.message as { content?: unknown } | undefined)?.content
+    : (json.choices as { delta?: { content?: unknown } }[] | undefined)?.[0]?.delta?.content
+  return typeof content === 'string' ? content : null
+}
+
 export async function* streamChat(
   messages: ChatMessage[],
   config: AIConfig,
@@ -89,7 +119,7 @@ export async function* streamChat(
 
   const url = config.provider === 'ollama'
     ? `${config.endpoint}/api/chat`
-    : `${config.endpoint}/v1/chat/completions`
+    : cloudUrl(config.endpoint, 'chat/completions')
   
   log('[AI] Petición a:', url, 'Modelo:', config.model, 'Mensajes:', finalMessages.length)
 
@@ -126,28 +156,18 @@ export async function* streamChat(
     buffer = lines.pop() || ''
 
     for (const line of lines) {
-      if (!line.trim()) continue
-      try {
-        const json = JSON.parse(line)
-        const content =
-          config.provider === 'ollama'
-            ? json.message?.content
-            : json.choices?.[0]?.delta?.content
-        if (content) {
-          yield content
-        }
-      } catch {
-        // skip malformed JSON chunks
-      }
+      const content = streamContent(line, config.provider)
+      if (content) yield content
     }
   }
+  const finalContent = streamContent(buffer + decoder.decode(), config.provider)
+  if (finalContent) yield finalContent
 }
 
 export async function generateImage(
   prompt: string,
   config: AIConfig,
-  signal?: AbortSignal,
-  imageUrls?: string[]
+  signal?: AbortSignal
 ): Promise<string> {
   // Construir payload para imagen
   const payload: Record<string, unknown> = {
@@ -156,15 +176,7 @@ export async function generateImage(
     size: '1024x1024',
   }
 
-  // Si hay imágenes de referencia, añadirlas (depende de la API)
-  if (imageUrls && imageUrls.length > 0) {
-    // Nota: OpenAI DALL-E no soporta imágenes de referencia directamente
-    // Algunas APIs como Stability AI sí lo soportan
-    // Por ahora, incluimos las descripciones de los personajes en el prompt
-    payload['prompt'] = buildPromptWithReferences(prompt, imageUrls)
-  }
-
-  const response = await fetch(`${config.endpoint}/v1/images/generations`, {
+  const response = await fetch(cloudUrl(config.endpoint, 'images/generations'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -181,10 +193,6 @@ export async function generateImage(
 
   const json = await response.json()
   return json.data?.[0]?.url || ''
-}
-
-function buildPromptWithReferences(prompt: string, imageUrls?: string[]): string {
-  return prompt
 }
 
 // ============ Stable Diffusion local via ComfyUI ============
@@ -335,7 +343,7 @@ export async function analyzeImage(
     return json.message?.content || ''
   }
 
-  const response = await fetch(`${config.endpoint}/v1/chat/completions`, {
+  const response = await fetch(cloudUrl(config.endpoint, 'chat/completions'), {
     method: 'POST',
     headers,
     body: JSON.stringify({

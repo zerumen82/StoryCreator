@@ -5,11 +5,13 @@ import LocationsPanel from './components/LocationsPanel'
 import GroupsPanel from './components/GroupsPanel'
 import ImagesPanel from './components/ImagesPanel'
 import ConsolePanel from './components/ConsolePanel'
+import ChatPanel from './components/ChatPanel'
 import PhotoCaptionPanel from './components/PhotoCaptionPanel'
 import GenerateImagePanel from './components/GenerateImagePanel'
 import InterviewPanel from './components/InterviewPanel'
 import LogPanel from './components/LogPanel'
 import ToastContainer from './components/ToastContainer'
+import ConfirmDialog from './components/ConfirmDialog'
 import AISettingsModal from './components/AISettingsModal'
 import { useCharacterStore } from './store/characterStore'
 import { useLocationStore } from './store/locationStore'
@@ -26,7 +28,7 @@ import { clearLog, log } from './utils/logger'
 
 log('[APP] App.tsx cargado')
 
-export type View = 'characters' | 'locations' | 'groups' | 'images' | 'console' | 'captionstudio' | 'generate' | 'interview' | 'logs'
+export type View = 'characters' | 'locations' | 'groups' | 'images' | 'console' | 'chat' | 'captionstudio' | 'generate' | 'interview' | 'logs'
 
 function App() {
   const [view, setView] = useState<View>('console')
@@ -36,6 +38,10 @@ function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('light', theme === 'light')
   }, [theme])
+
+  useEffect(() => {
+    document.title = `StoryCreator v${__APP_VERSION__}`
+  }, [])
 
   useEffect(() => {
     clearLog()
@@ -140,13 +146,15 @@ function App() {
         {view === 'locations' && <LocationsPanel />}
         {view === 'groups' && <GroupsPanel />}
         {view === 'images' && <ImagesPanel />}
-        {view === 'console' && <ConsolePanel />}
+        {view === 'console' && <ConsolePanel onNavigate={setView} />}
+        {view === 'chat' && <ChatPanel onNavigate={setView} />}
         {view === 'interview' && <InterviewPanel />}
         {view === 'logs' && <LogPanel />}
         {view === 'captionstudio' && <PhotoCaptionPanel />}
         {view === 'generate' && <GenerateImagePanel />}
       </main>
       {showSettings && <AISettingsModal onClose={() => setShowSettings(false)} />}
+      <ConfirmDialog />
       <ToastContainer />
     </div>
   )

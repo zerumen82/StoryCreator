@@ -7,7 +7,7 @@ import { useImageStore } from '../store/imageStore'
 import { useMemoryStore } from '../store/memoryStore'
 import { useThemeStore } from '../store/themeStore'
 import { useAIConfigStore } from '../store/aiConfigStore'
-import { checkOllamaConnection, getModelsStatus, type ModelStatus } from '../services/ollamaModels'
+import { checkOllamaConnection, getModelsStatus } from '../services/ollamaModels'
 
 interface SidebarProps {
   currentView: View
@@ -34,6 +34,7 @@ const navItems: NavDef[] = [
   { view: 'captionstudio', label: 'Caption Studio', icon: '📸', description: 'Fotos con IA' },
   { view: 'generate', label: 'Generar Imagen', icon: '✨', description: 'Caption → Imagen' },
   { view: 'console', label: 'Consola', icon: '💬', description: 'Generar historias' },
+  { view: 'chat', label: 'Chat con personajes', icon: '🗣️', description: 'Hablar con personajes e historias' },
   { view: 'logs', label: 'Registros', icon: '📋', description: 'Ver logs de la app' },
 ]
 
@@ -46,7 +47,9 @@ export default function Sidebar({ currentView, onNavigate, onOpenSettings }: Sid
   const { config } = useAIConfigStore()
   const theme = useThemeStore((s) => s.theme)
   const toggleTheme = useThemeStore((s) => s.toggle)
-  const [ollamaStatus, setOllamaStatus] = useState<'checking' | 'connected' | 'disconnected' | 'not-ollama'>('not-ollama')
+  const [ollamaStatus, setOllamaStatus] = useState<'checking' | 'connected' | 'disconnected' | 'not-ollama'>(
+    config.provider === 'ollama' ? 'checking' : 'not-ollama',
+  )
   const [modelsReady, setModelsReady] = useState<boolean | null>(null)
 
   const userCharacter = characters.find((c) => c.id === userCharacterId) || null
@@ -60,6 +63,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSettings }: Sid
     }
     let cancelled = false
     let interval: ReturnType<typeof setInterval> | null = null
+    setOllamaStatus('checking')
 
     const check = async () => {
       try {
@@ -105,13 +109,14 @@ export default function Sidebar({ currentView, onNavigate, onOpenSettings }: Sid
       ? 'Crea personajes o lugares primero'
       : null,
     console: characters.length === 0 ? 'Sin personajes: historia genérica' : null,
+    chat: characters.length === 0 ? 'Crea un personaje para conversar' : null,
   }
 
   return (
     <aside className="w-64 bg-gray-900 border-r border-gray-800 flex flex-col">
       <div className="p-4 border-b border-gray-800">
         <h1 className="text-xl font-bold tracking-tight">StoryCreator</h1>
-        <p className="text-xs text-gray-500 mt-1">Generador de historias con IA</p>
+        <p className="text-xs text-gray-500 mt-1">Generador de historias con IA · v{__APP_VERSION__}</p>
       </div>
 
       {/* Tu personaje: acceso directo y estado */}
@@ -151,6 +156,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSettings }: Sid
             <button
               key={item.view}
               onClick={() => onNavigate(item.view)}
+              aria-current={active ? 'page' : undefined}
               className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                 active
                   ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/20'
@@ -173,7 +179,7 @@ export default function Sidebar({ currentView, onNavigate, onOpenSettings }: Sid
                       </span>
                     )}
                   </span>
-                  <span className={`block text-xs font-normal ${active ? 'text-indigo-200' : 'text-gray-600'}`}>
+                  <span className={`block text-xs font-normal ${active ? 'text-indigo-200' : 'text-gray-400/80'}`}>
                     {item.description}
                   </span>
                   {hint && (
@@ -188,30 +194,36 @@ export default function Sidebar({ currentView, onNavigate, onOpenSettings }: Sid
         })}
       </nav>
       <div className="p-3 border-t border-gray-800">
-        {/* Indicador de modelos Ollama */}
+        {/* Indicador de modelos Ollama: abre Configuración IA al pulsarlo */}
         {config.provider === 'ollama' && (
-          <div className={`mb-2 px-3 py-2 rounded-xl text-xs flex items-center gap-2 ${
-            ollamaStatus === 'connected' && modelsReady === true
-              ? 'bg-green-900/20 border border-green-800/30 text-green-300'
-              : ollamaStatus === 'connected' && modelsReady === false
-                ? 'bg-amber-900/20 border border-amber-800/30 text-amber-300'
-                : ollamaStatus === 'disconnected'
-                  ? 'bg-red-900/20 border border-red-800/30 text-red-300'
-                  : 'bg-gray-800/50 border border-gray-700/30 text-gray-400'
-          }`}>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Estado de la IA local. Abrir Configuración IA"
+            title="Abrir Configuración IA"
+            className={`w-full mb-2 px-3 py-2 rounded-xl text-xs flex items-center gap-2 text-left transition-colors hover:brightness-125 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+              ollamaStatus === 'connected' && modelsReady === true
+                ? 'bg-green-900/20 border border-green-800/30 text-green-300'
+                : ollamaStatus === 'connected' && modelsReady === false
+                  ? 'bg-amber-900/20 border border-amber-800/30 text-amber-300'
+                  : ollamaStatus === 'disconnected'
+                    ? 'bg-red-900/20 border border-red-800/30 text-red-300'
+                    : 'bg-gray-800/50 border border-gray-700/30 text-gray-400'
+            }`}>
             <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
               ollamaStatus === 'connected' && modelsReady === true ? 'bg-green-400' :
               ollamaStatus === 'connected' && modelsReady === false ? 'bg-amber-400 animate-pulse' :
-              ollamaStatus === 'disconnected' ? 'bg-red-400' : 'bg-gray-500'
+              ollamaStatus === 'disconnected' ? 'bg-red-400' : 'bg-gray-500 animate-pulse'
             }`} />
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 truncate flex-1">
               {ollamaStatus === 'connected' && modelsReady === true && 'IA local lista'}
-              {ollamaStatus === 'connected' && modelsReady === false && 'Modelos faltantes'}
-              {ollamaStatus === 'disconnected' && 'Ollama apagado'}
+              {ollamaStatus === 'connected' && modelsReady === false && 'Faltan modelos · Configurar'}
+              {ollamaStatus === 'disconnected' && 'Ollama apagado · Configurar'}
               {ollamaStatus === 'not-ollama' && 'Usando cloud'}
-              {ollamaStatus === 'checking' && 'Comprobando IA...'}
+              {ollamaStatus === 'checking' && 'Comprobando IA…'}
             </span>
-          </div>
+            <span aria-hidden="true" className="opacity-70">⚙</span>
+          </button>
         )}
         <button
           onClick={toggleTheme}

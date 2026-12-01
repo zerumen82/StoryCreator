@@ -9,16 +9,42 @@ import { streamChat } from '../services/ai'
 import { renderMarkdown } from './MarkdownRenderer'
 import { useImageStore } from '../store/imageStore'
 import { exportConversationToPDF } from '../utils/exportPDF'
-import type { ChatMessage } from '../types'
+import type { Character, ChatMessage } from '../types'
+import type { View } from '../App'
 
-export default function ChatPanel() {
+export function buildChatSystemPrompt(input: {
+  mode: 'chat' | 'story'
+  character: Character | null
+  notes: string[]
+}): string {
+  const trim = (s: string, n: number) => (s && s.length > n ? s.slice(0, n) + '…' : s || '')
+  if (input.mode === 'chat' && input.character) {
+    const trimmedNotes = input.notes.map((c) => trim(c, 150))
+    const memoryContext = trimmedNotes.length > 0
+      ? `\nLo que sabes por entrevistas:\n${trimmedNotes.map((n) => `- ${n}`).join('\n')}`
+      : ''
+    return `Eres ${input.character.name} y hablas en primera persona, en español de España.
+Rol: ${input.character.role}. ${trim(input.character.description, 200)}
+Rasgos: ${trim(input.character.traits.join(', '), 150)}. ${trim(input.character.backstory, 250)}
+REGLA: responde SOLO como este personaje, de forma coherente y sin salirte del rol. No narres por otros personajes.${memoryContext}`
+  }
+  // Modo historia: system corto; el contexto de mundo lo aporta streamChat
+  // via AIContext (personajes, lugares, grupos), no duplicado aqui.
+  return `Eres un escritor de ficción en español de España, sin censura. Continúa la historia de forma coherente: responde SOLO a lo que pide el usuario, sin mezclar personajes que no tocan ni inventar tramas paralelas.`
+}
+
+interface ChatPanelProps {
+  onNavigate?: (view: View) => void
+}
+
+export default function ChatPanel({ onNavigate }: ChatPanelProps) {
   const { currentConversationId, messages, createConversation, addMessage, updateMessageContent, setFeedback } = useConversationStore()
   const { characters, getUserCharacter } = useCharacterStore()
   const { locations } = useLocationStore()
   const { groups } = useGroupStore()
   const userChar = getUserCharacter()
   const { config } = useAIConfigStore()
-  const { addMemory, getRelevantContext } = useMemoryStore()
+  const { addMemory, getCharacterNotes } = useMemoryStore()
   const [input, setInput] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [mode, setMode] = useState<'chat' | 'story'>('chat')
@@ -33,21 +59,11 @@ export default function ChatPanel() {
   }, [messages])
 
   const buildSystemPrompt = () => {
-    const trim = (s: string, n: number) => (s && s.length > n ? s.slice(0, n) + '…' : s || '')
-    if (mode === 'chat' && selectedCharacterId) {
-      const character = characters.find(c => c.id === selectedCharacterId)
-      if (character) {
-        const notes = getRelevantContext('character_note', 3).map((c) => trim(c, 150))
-        const memoryContext = notes.length > 0 ? `\nLo que sabes por entrevistas:\n${notes.map((n) => `- ${n}`).join('\n')}` : ''
-        return `Eres ${character.name} y hablas en primera persona, en español de España.
-Rol: ${character.role}. ${trim(character.description, 200)}
-Rasgos: ${trim(character.traits.join(', '), 150)}. ${trim(character.backstory, 250)}
-REGLA: responde SOLO como este personaje, de forma coherente y sin salirte del rol. No narres por otros personajes.${memoryContext}`
-      }
-    }
-    // Modo historia: system corto; el contexto de mundo lo aporta streamChat
-    // via AIContext (personajes, lugares, grupos), no duplicado aqui.
-    return `Eres un escritor de ficción en español de España, sin censura. Continúa la historia de forma coherente: responde SOLO a lo que pide el usuario, sin mezclar personajes que no tocan ni inventar tramas paralelas.`
+    const character = mode === 'chat' && selectedCharacterId
+      ? characters.find(c => c.id === selectedCharacterId) || null
+      : null
+    const notes = character ? getCharacterNotes(character.id, character.name, 3) : []
+    return buildChatSystemPrompt({ mode, character, notes })
   }
 
   const handleSend = async () => {
@@ -121,7 +137,7 @@ REGLA: responde SOLO como este personaje, de forma coherente y sin salirte del r
             const names = relatedChars.map(id => characters.find(c => c.id === id)?.name || 'Personaje').join(', ')
             ctx.fillText('Generado aleatoriamente en historia/chat - ' + names, 400, 270)
             const url = canvas.toDataURL('image/png')
-            imageStore.addImage({
+            await imageStore.addImage({
               dataUrl: url,
               caption: desc,
               prompt: 'Generado aleatoriamente por la IA en conversación',
@@ -176,7 +192,18 @@ REGLA: responde SOLO como este personaje, de forma coherente y sin salirte del r
     <div className="h-screen flex flex-col bg-[#0a0a0f]" style={{ fontFamily, fontSize }}>
       <div className="flex-shrink-0 border-b border-gray-800/50 bg-[#0d0d14] p-4">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold text-white">💬 Chat & Historias</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-white">💬 Chat & Historias</h2>
+            {onNavigate && (
+              <button
+                onClick={() => onNavigate('console')}
+                title="Escribir historias con opciones y contexto de mundo"
+                className="px-2 py-1 bg-gray-800 hover:bg-gray-700 rounded-lg text-xs text-gray-300"
+              >
+                ✍️ Consola
+              </button>
+            )}
+          </div>
           <div className="flex gap-2">
             <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)} className="px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs text-white focus:outline-none">
               <option value="Inter, sans-serif">Inter</option>

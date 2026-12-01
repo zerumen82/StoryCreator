@@ -1,6 +1,5 @@
-// Exportar el historial de una conversacion a PDF, imprimiendo una ventana
-// oculta con solo el contenido de la conversacion. No necesita dependencias:
-// en Electron el dialogo "Guardar como PDF" del navegador lo hace el resto.
+// Exportar el historial de una conversacion a PDF. En Electron, el proceso
+// principal genera el archivo; en navegador se abre el dialogo de impresion.
 //
 // Uso:
 //   exportConversationToPDF({ title, characterName, messages })
@@ -8,6 +7,7 @@
 // messages: los ChatMessage de la conversacion (user/assistant/system).
 
 import type { ChatMessage } from '../types'
+import { useToastStore } from '../store/toastStore'
 
 export interface PDFExportOptions {
   title: string
@@ -41,7 +41,7 @@ function renderMessages(messages: ChatMessage[]): string {
     .join('\n')
 }
 
-export function exportConversationToPDF(options: PDFExportOptions): void {
+export async function exportConversationToPDF(options: PDFExportOptions): Promise<boolean> {
   const { title, characterName, messages } = options
   const date = new Date().toLocaleDateString('es-ES')
 
@@ -113,14 +113,31 @@ export function exportConversationToPDF(options: PDFExportOptions): void {
 </body>
 </html>`
 
+  if (window.electronAPI?.pdf) {
+    try {
+      const result = await window.electronAPI.pdf.export(html, title)
+      if (result.ok) {
+        useToastStore.getState().show('PDF guardado correctamente', 'success')
+        return true
+      }
+      if (result.canceled) return false
+      useToastStore.getState().show(result.error || 'No se pudo guardar el PDF', 'error')
+      return false
+    } catch (error) {
+      useToastStore.getState().show(error instanceof Error ? error.message : 'No se pudo guardar el PDF', 'error')
+      return false
+    }
+  }
+
   const printWindow = window.open('', '_blank', 'width=800,height=600')
   if (!printWindow) {
     alert('No se pudo abrir la ventana de impresión. Revisa el bloqueador de ventanas.')
-    return
+    return false
   }
   printWindow.document.write(html)
   printWindow.document.close()
   printWindow.focus()
   // Pequeño delay para que el navegador pinte el contenido antes del dialogo
   setTimeout(() => printWindow.print(), 300)
+  return true
 }

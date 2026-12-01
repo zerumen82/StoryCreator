@@ -1,8 +1,89 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAIConfigStore } from '../store/aiConfigStore'
 import { listSdCheckpoints } from '../services/ai'
 import { useSdStatus, startSd, stopSd, waitSdReady, isSdControlSupported } from '../utils/sdControl'
-import { getModelsStatus, checkOllamaConnection, type ModelStatus } from '../services/ollamaModels'
+import { useModalA11y } from '../hooks/useModalA11y'
+import {
+  getModelsStatus,
+  checkOllamaConnection,
+  listOllamaModelsWithCapabilities,
+  formatModelSize,
+  pullModel,
+  type ModelStatus,
+  type OllamaModel,
+} from '../services/ollamaModels'
+
+function modelMatches(installedName: string, configuredName: string): boolean {
+  return installedName === configuredName || installedName.startsWith(configuredName + ':')
+}
+
+interface OllamaModelFieldProps {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  hint?: string
+  canSelect: boolean
+  models: OllamaModel[]
+  preferVision?: boolean
+  emptyHint: string
+}
+
+function OllamaModelField({
+  label,
+  value,
+  onChange,
+  hint,
+  canSelect,
+  models,
+  preferVision = false,
+  emptyHint,
+}: OllamaModelFieldProps) {
+  const orderedModels = preferVision
+    ? [...models].sort((a, b) => Number(!!b.capabilities?.includes('vision')) - Number(!!a.capabilities?.includes('vision')))
+    : models
+  const hasMatch = !!value && orderedModels.some((m) => modelMatches(m.name, value))
+  const selectValue = hasMatch ? (orderedModels.find((m) => modelMatches(m.name, value))?.name || value) : value
+
+  return (
+    <div>
+      <label className="block text-sm text-gray-400 mb-1">{label}</label>
+      {canSelect ? (
+        <select
+          aria-label={label}
+          value={selectValue}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+        >
+          {!hasMatch && value && (
+            <option value={value}>{value} (no instalado)</option>
+          )}
+          {orderedModels.map((m) => {
+            const isVision = !!m.capabilities?.includes('vision')
+            const tag = preferVision && isVision ? '👁️ ' : ''
+            return (
+              <option key={m.name} value={m.name}>
+                {tag}{m.name} ({formatModelSize(m.size)})
+              </option>
+            )
+          })}
+        </select>
+      ) : (
+        <>
+          <select
+            aria-label={label}
+            value={value}
+            disabled
+            className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm opacity-70"
+          >
+            {value && <option value={value}>{value}</option>}
+          </select>
+          <p className="text-xs text-amber-300/80 mt-1">{emptyHint}</p>
+        </>
+      )}
+      {hint && <p className="text-xs text-gray-500 mt-1">{hint}</p>}
+    </div>
+  )
+}
 
 export default function AISettingsModal({ onClose }: { onClose: () => void }) {
   const { config, updateConfig, resetConfig } = useAIConfigStore()
@@ -16,11 +97,15 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
   
   // Modelos Ollama
   const [ollamaConnected, setOllamaConnected] = useState<boolean | null>(null)
+  const [installedModels, setInstalledModels] = useState<OllamaModel[]>([])
   const [modelStatuses, setModelStatuses] = useState<ModelStatus[]>([])
   const [pullingModel, setPullingModel] = useState<string | null>(null)
   const [pullProgress, setPullProgress] = useState<string>('')
   const [pullPercent, setPullPercent] = useState<number>(0)
+  const [refreshing, setRefreshing] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  useModalA11y(panelRef, onClose)
 
   useEffect(() => {
     setLocal(config)
@@ -32,28 +117,47 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
     } catch {}
   }, [])
 
-  // Comprobar Ollama y modelos al abrir o al cambiar endpoint
-  useEffect(() => {
+  const refreshOllamaModels = useCallback(async (isCancelled?: () => boolean) => {
     if (local.provider !== 'ollama') {
       setOllamaConnected(null)
+      setInstalledModels([])
       setModelStatuses([])
+      setRefreshing(false)
       return
     }
-    let cancelled = false
-    const check = async () => {
-      const connected = await checkOllamaConnection(local.endpoint)
-      if (cancelled) return
-      setOllamaConnected(connected)
-      if (connected) {
-        try {
-          const statuses = await getModelsStatus(local.endpoint, local.model, local.visionModel)
-          if (!cancelled) setModelStatuses(statuses)
-        } catch { if (!cancelled) setModelStatuses([]) }
-      }
+    setRefreshing(true)
+    const connected = await checkOllamaConnection(local.endpoint)
+    if (isCancelled?.()) return
+    setOllamaConnected(connected)
+    if (!connected) {
+      setInstalledModels([])
+      setModelStatuses([])
+      setRefreshing(false)
+      return
     }
-    check()
-    return () => { cancelled = true }
+    try {
+      const [statuses, installed] = await Promise.all([
+        getModelsStatus(local.endpoint, local.model, local.visionModel),
+        listOllamaModelsWithCapabilities(local.endpoint),
+      ])
+      if (isCancelled?.()) return
+      setModelStatuses(statuses)
+      setInstalledModels(installed)
+    } catch {
+      if (isCancelled?.()) return
+      setModelStatuses([])
+      setInstalledModels([])
+    } finally {
+      setRefreshing(false)
+    }
   }, [local.provider, local.endpoint, local.model, local.visionModel])
+
+  // Comprobar Ollama y modelos al abrir o al cambiar endpoint
+  useEffect(() => {
+    let cancelled = false
+    refreshOllamaModels(() => cancelled)
+    return () => { cancelled = true }
+  }, [refreshOllamaModels])
 
   const handleSave = () => {
     updateConfig(local)
@@ -95,7 +199,6 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
       setPullingModel(m.name)
       setPullProgress(`Descargando ${m.name}...`)
       try {
-        const { pullModel } = await import('../services/ollamaModels')
         for await (const update of pullModel(local.endpoint, m.name, abortRef.current.signal)) {
           setPullProgress(update.status)
           if (update.progress !== undefined) setPullPercent(Math.round(update.progress * 100))
@@ -109,12 +212,7 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
     
     setPullingModel(null)
     setPullPercent(0)
-    
-    // Refrescar estado
-    try {
-      const statuses = await getModelsStatus(local.endpoint, local.model, local.visionModel)
-      setModelStatuses(statuses)
-    } catch {}
+    await refreshOllamaModels()
   }
 
   const handlePullSingle = async (modelName: string) => {
@@ -125,7 +223,6 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
     setPullPercent(0)
     
     try {
-      const { pullModel } = await import('../services/ollamaModels')
       for await (const update of pullModel(local.endpoint, modelName, abortRef.current.signal)) {
         setPullProgress(update.status)
         if (update.progress !== undefined) setPullPercent(Math.round(update.progress * 100))
@@ -137,20 +234,23 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
     } finally {
       setPullingModel(null)
       setPullPercent(0)
-      // Refrescar
-      try {
-        const statuses = await getModelsStatus(local.endpoint, local.model, local.visionModel)
-        setModelStatuses(statuses)
-      } catch {}
+      await refreshOllamaModels()
     }
   }
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ai-settings-title"
+        tabIndex={-1}
+        className="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
+      >
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">Configuración IA</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-xl">×</button>
+          <h2 id="ai-settings-title" className="text-xl font-bold">Configuración IA</h2>
+          <button onClick={onClose} aria-label="Cerrar configuración" className="text-gray-400 hover:text-white text-xl">×</button>
         </div>
 
         <div className="space-y-4">
@@ -182,47 +282,87 @@ export default function AISettingsModal({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
-          <div>
-            <label className="block text-sm text-gray-400 mb-1">API Key (opcional)</label>
-            <input
-              type="password"
-              value={local.apiKey}
-              onChange={(e) => setLocal({ ...local, apiKey: e.target.value })}
-              className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
-              placeholder="Dejar vacío si no se requiere"
-            />
-            <p className="text-xs text-gray-500 mt-1">No se almacena en servidores externos.</p>
-          </div>
+          {local.provider !== 'ollama' && (
+            <div>
+              <label className="block text-sm text-gray-400 mb-1">API Key (opcional)</label>
+              <input
+                type="password"
+                value={local.apiKey}
+                onChange={(e) => setLocal({ ...local, apiKey: e.target.value })}
+                className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                placeholder="Dejar vacío si no se requiere"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Se guarda en este equipo (almacenamiento local, sin cifrar) y solo se envía a tu proveedor.
+              </p>
+            </div>
+          )}
 
-          <div>
-            <label className="block text-sm text-gray-400 mb-1">Modelo de texto</label>
-            <input
-              value={local.model}
-              onChange={(e) => setLocal({ ...local, model: e.target.value })}
-              className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
-              placeholder="llama3, mistral, etc."
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm text-gray-400 mb-1">Modelo de visión (para fotos)</label>
-            <input
-              value={local.visionModel}
-              onChange={(e) => setLocal({ ...local, visionModel: e.target.value })}
-              className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
-              placeholder="llava, bakllava, etc."
-            />
-            <p className="text-xs text-gray-500 mt-1">Necesario para Caption Studio y entrevistas con fotos.</p>
-          </div>
+          {local.provider === 'ollama' ? (
+            <>
+              <OllamaModelField
+                label="Modelo de texto"
+                value={local.model}
+                onChange={(model) => setLocal({ ...local, model })}
+                canSelect={ollamaConnected === true && installedModels.length > 0}
+                models={installedModels}
+                emptyHint="Conecta Ollama para elegir un modelo de la lista."
+              />
+              <OllamaModelField
+                label="Modelo de visión (para fotos)"
+                value={local.visionModel}
+                onChange={(visionModel) => setLocal({ ...local, visionModel })}
+                hint="Necesario para Caption Studio y entrevistas con fotos."
+                canSelect={ollamaConnected === true && installedModels.length > 0}
+                models={installedModels}
+                preferVision
+                emptyHint="Conecta Ollama para elegir un modelo de la lista."
+              />
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="block text-sm text-gray-400 mb-1">Modelo de texto</label>
+                <input
+                  value={local.model}
+                  onChange={(e) => setLocal({ ...local, model: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                  placeholder="Nombre del modelo"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-gray-400 mb-1">Modelo de visión (para fotos)</label>
+                <input
+                  value={local.visionModel}
+                  onChange={(e) => setLocal({ ...local, visionModel: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-950 border border-gray-700 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                  placeholder="Nombre del modelo de visión"
+                />
+                <p className="text-xs text-gray-500 mt-1">Necesario para Caption Studio y entrevistas con fotos.</p>
+              </div>
+            </>
+          )}
 
           {/* Panel de estado de modelos Ollama */}
           {local.provider === 'ollama' && (
             <div className="pt-2 border-t border-gray-800 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-gray-200">🤖 Modelos Ollama</h3>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${ollamaConnected === null ? 'bg-gray-800 text-gray-500' : ollamaConnected ? 'bg-green-900/50 text-green-300' : 'bg-red-900/50 text-red-300'}`}>
-                  {ollamaConnected === null ? 'comprobando…' : ollamaConnected ? '● conectado' : '○ sin conexión'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => refreshOllamaModels()}
+                    disabled={refreshing}
+                    aria-busy={refreshing}
+                    className="text-xs px-2 py-0.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 rounded text-gray-300"
+                    title="Actualizar lista de modelos instalados"
+                  >
+                    {refreshing ? 'Actualizando…' : '🔄 Actualizar'}
+                  </button>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${ollamaConnected === null ? 'bg-gray-800 text-gray-500' : ollamaConnected ? 'bg-green-900/50 text-green-300' : 'bg-red-900/50 text-red-300'}`}>
+                    {ollamaConnected === null ? 'comprobando…' : ollamaConnected ? `● conectado (${installedModels.length})` : '○ sin conexión'}
+                  </span>
+                </div>
               </div>
               
               {ollamaConnected && modelStatuses.length > 0 && (

@@ -1,12 +1,3 @@
-function escapeHtml(text: string) {
-  const map: Record<string, string> = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-  }
-  return text.replace(/[&<>]/g, (m) => map[m])
-}
-
 function stripHtmlTags(text: string): string {
   return text.replace(/<\/?strong[^>]*>/gi, '')
     .replace(/<\/?em[^>]*>/gi, '')
@@ -50,7 +41,7 @@ export function renderMarkdown(content: string) {
       elements.push(
         <ul key={`list-${elements.length}`} className="list-disc list-inside space-y-1 my-2 text-gray-200">
           {listItems.map((item, idx) => (
-            <li key={idx} dangerouslySetInnerHTML={{ __html: inlineMarkdown(item) }} />
+            <li key={idx}>{inlineMarkdown(item)}</li>
           ))}
         </ul>
       )
@@ -119,17 +110,17 @@ export function renderMarkdown(content: string) {
   return elements
 }
 
-function inlineMarkdown(text: string): string {
-  const escaped = escapeHtml(text)
-
-  const codePattern = /`([^`]+)`/g
-  const boldPattern = /\*\*([^*]+)\*\*/g
-  const italicPattern = /\*([^*]+)\*/g
-
-  let result = escaped
-  result = result.replace(codePattern, '<code class="bg-gray-800 px-1 py-0.5 rounded text-xs text-gray-300">$1</code>')
-  result = result.replace(boldPattern, '<strong class="text-white font-semibold">$1</strong>')
-  result = result.replace(italicPattern, '<em class="italic text-gray-300">$1</em>')
-
-  return result
+function inlineMarkdown(text: string): React.ReactNode[] {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code key={index} className="bg-gray-800 px-1 py-0.5 rounded text-xs text-gray-300">{part.slice(1, -1)}</code>
+    }
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index} className="text-white font-semibold">{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('*') && part.endsWith('*')) {
+      return <em key={index} className="italic text-gray-300">{part.slice(1, -1)}</em>
+    }
+    return part
+  })
 }

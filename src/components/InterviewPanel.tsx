@@ -78,8 +78,7 @@ export default function InterviewPanel() {
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const character = characters.find((c) => c.id === selectedId) || null
-  const learned = memoryStore.getMemoriesByType('character_note')
-    .filter((m) => character && m.content.startsWith(`[Ficha de ${character.name}]`))
+  const learned = character ? memoryStore.getCharacterMemories(character.id, character.name) : []
   const linkedPhotos = character ? images.filter((img) => (img.characterIds || []).includes(character.id)) : []
 
   const scrollDown = () => setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
@@ -159,7 +158,7 @@ export default function InterviewPanel() {
     setInput('')
     setMessages((prev) => [...prev, { id: nextId(), role: 'user', text: trimmed }])
     try {
-      memoryStore.addMemory('character_note', `[Ficha de ${character.name}] P: ${lastQuestionRef.current} | R: ${trimmed}`, 1.0)
+      memoryStore.addMemory('character_note', `[Ficha de ${character.name}] P: ${lastQuestionRef.current} | R: ${trimmed}`, 1.0, character.id)
     } catch (e) {
       console.debug('[entrevista] memoria:', e)
     }
@@ -187,12 +186,13 @@ export default function InterviewPanel() {
       setError(null)
       setMessages((prev) => [...prev, { id: nextId(), role: 'user', text: 'Te envío esta foto.', image: dataUrl }])
       try {
-        addImage({
+        await addImage({
           dataUrl, caption: `Foto de entrevista de ${character.name}`, prompt: 'Enviada por el usuario en entrevista',
           characterIds: [character.id], tags: ['interview'],
         })
       } catch (e) {
         console.debug('[entrevista] guardar foto:', e)
+        setError(e instanceof Error ? e.message : 'No se pudo guardar la foto')
       }
       setSending(true)
       try {
@@ -203,7 +203,7 @@ export default function InterviewPanel() {
         )
         setMessages((prev) => [...prev, { id: nextId(), role: 'ai', text: analysis }])
         try {
-          memoryStore.addMemory('character_note', `[Ficha de ${character.name}] Foto: ${analysis.slice(0, 400)}`, 1.0)
+          memoryStore.addMemory('character_note', `[Ficha de ${character.name}] Foto: ${analysis.slice(0, 400)}`, 1.0, character.id)
         } catch (e) {
           console.debug('[entrevista] memoria foto:', e)
         }
@@ -223,7 +223,7 @@ export default function InterviewPanel() {
   const endInterview = () => {
     if (character) {
       try {
-        memoryStore.addMemory('character_note', `[Ficha de ${character.name}] Fin de entrevista: ${learned.length} notas aprendidas en esta sesion.`, 0.8)
+        memoryStore.addMemory('character_note', `[Ficha de ${character.name}] Fin de entrevista: ${learned.length} notas aprendidas en esta sesion.`, 0.8, character.id)
       } catch (e) {
         console.debug('[entrevista] fin:', e)
       }
@@ -370,7 +370,7 @@ export default function InterviewPanel() {
           {learned.length === 0 && <p className="text-xs text-gray-500">Sin notas todavía. Empieza la entrevista.</p>}
           {learned.map((m) => (
             <div key={m.id} className="text-xs bg-gray-800/60 rounded-lg px-3 py-2 text-gray-300 leading-relaxed">
-              {m.content.replace(`[Ficha de ${character?.name}] `, '')}
+              {m.content.replace(/^\[Ficha de [^\]]+\]\s*/, '')}
             </div>
           ))}
         </div>

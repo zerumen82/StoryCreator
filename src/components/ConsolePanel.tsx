@@ -14,8 +14,13 @@ import FormatToolbar from './FormatToolbar'
 import { renderMarkdown } from './MarkdownRenderer'
 import { exportConversationToPDF } from '../utils/exportPDF'
 import { log } from '../utils/logger'
+import type { View } from '../App'
 
-export default function ConsolePanel() {
+interface ConsolePanelProps {
+  onNavigate?: (view: View) => void
+}
+
+export default function ConsolePanel({ onNavigate }: ConsolePanelProps) {
   const { messages, isGenerating, addMessage, clearMessages, setGenerating } = useChatStore()
   const { config } = useAIConfigStore()
   const { characters, getUserCharacter } = useCharacterStore()
@@ -143,7 +148,7 @@ export default function ConsolePanel() {
               ctx.fillStyle = '#a78bfa'; ctx.font = '14px Inter, sans-serif'
               const names = mentioned.map((id) => characters.find((c) => c.id === id)?.name || 'Personaje').join(', ')
               ctx.fillText('Generado en consola' + (names ? ' - ' + names : ''), 400, 270)
-              useImageStore.getState().addImage({
+              await useImageStore.getState().addImage({
                 dataUrl: canvas.toDataURL('image/png'),
                 caption: desc,
                 prompt: 'Generado por la IA en consola',
@@ -229,6 +234,15 @@ export default function ConsolePanel() {
               ✍️ Libre
             </button>
           </div>
+          {onNavigate && (
+            <button
+              onClick={() => onNavigate('chat')}
+              title="Conversaciones guardadas con cada personaje"
+              className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-xs"
+            >
+              🗣️ Chat con personajes
+            </button>
+          )}
           <button
             onClick={clearMessages}
             className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-xs"

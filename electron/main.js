@@ -1,7 +1,8 @@
-const { app, BrowserWindow, shell, ipcMain } = require('electron')
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { spawn } = require('child_process')
+const { exportPdf } = require('./pdf')
 
 const LOG_PATH = path.join(app.getPath('userData'), 'storycreator.log')
 
@@ -129,6 +130,18 @@ ipcMain.handle('sd:set-autostart', async (_event, enabled) => {
 
 ipcMain.handle('app:version', async () => {
   return { version: app.getVersion() }
+})
+
+ipcMain.handle('pdf:export', async (event, html, title) => {
+  try {
+    return await exportPdf({
+      html, title, owner: BrowserWindow.fromWebContents(event.sender),
+      BrowserWindow, dialog, fs,
+    })
+  } catch (error) {
+    log('[PDF] No se pudo exportar:', error.message)
+    return { error: error.message }
+  }
 })
 
 ipcMain.handle('log:read', async () => {

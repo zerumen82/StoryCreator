@@ -123,3 +123,12 @@
 - Verificación de la ventana en desarrollo: con `vite` en 5173 y `NODE_ENV=development electron . --remote-debugging-port=9333`, CDP confirmó el título `StoryCreator v1.0.25`; `diagnostics/probe_window_icon.ps1` leyó `WM_GETICON` de esa ventana y el PNG de 32 px resultante coincidió byte a byte (SHA-256) con el icono de 32 px del `.ico`; la hoja ampliada de 32 y 16 px mostró el icono morado.
 - Verificación: `npm run lint` PASS; `npm test` PASS (15 archivos, 38/38); `npm run build` PASS; `npm run electron:build` exit 0. Las instancias de prueba de Electron y Vite se cerraron.
 - Límite: el icono de 256 px se reescala desde el PNG de origen de 256×256; no hay arte vectorial distinto para cada tamaño.
+
+## 2026-12-01 — Instalador regenerado con el icono multirresolución
+
+- Petición: confirmar los cambios en Git y volver a generar el instalable.
+- Git: árbol limpio y `main` en `05ec2ed`, ya subido a `origin/main`; no había cambios de código pendientes.
+- Primer intento de `npm run electron:build` fallido con `EPERM: operation not permitted, rename 'release\win-unpacked.tmp' -> 'release\win-unpacked'`, también con un directorio de salida alternativo. Causa localizada: un `vite` de desarrollo había quedado vivo (el cierre anterior mató el wrapper de npm, no el proceso hijo) y mantenía abierta la carpeta del proyecto, impidiendo el renombrado en Windows. Tras cerrarlo, el renombrado manual funcionó.
+- Reconstrucción: `npm run electron:build` exit 0 sin avisos de icono; `release/StoryCreator Setup 1.0.25.exe` regenerado (116.217.829 bytes, 13:34) con `ProductName=StoryCreator`, `ProductVersion=1.0.25`, `CompanyName=PillSoftware`.
+- Icono verificado en ambos ejecutables: `diagnostics/probe_exe_icon.ps1` extrajo 16, 24, 32, 48, 64, 128 y 256 px tanto del `Setup 1.0.25.exe` como de `release/win-unpacked/StoryCreator.exe`, todos con su tamaño real.
+- Nota operativa: mientras haya un `vite` de desarrollo activo, el empaquetado puede fallar con `EPERM` al renombrar `win-unpacked`; hay que detener Vite antes de `npm run electron:build`.

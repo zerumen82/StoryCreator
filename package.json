@@ -15,7 +15,8 @@
     "test:watch": "vitest",
     "electron:dev": "concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && electron .\"",
     "electron:start": "electron .",
-    "electron:build": "npm run build && electron-builder --win --x64 --publish never"
+    "electron:build": "npm run build && electron-builder --win --x64 --publish never",
+    "icon:build": "node scripts/make-icon.mjs"
   },
   "build": {
     "appId": "com.storycreator.app",
@@ -29,7 +30,7 @@
       "package.json"
     ],
     "win": {
-      "icon": "electron/icon.png",
+      "icon": "electron/icon.ico",
       "target": [
         "nsis"
       ]

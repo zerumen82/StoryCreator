@@ -112,3 +112,14 @@
 - Revisión visual de Grupos en `release/win-unpacked` con CDP y capturas: buscar «familia» deja la tarjeta «Familia»; buscar «zzz» muestra «Sin resultados para "zzz"»; al tabular desde el buscador el foco llega a «Editar» y el contenedor de acciones pasa de `opacity: 0` a `opacity: 1` por `focus-within`.
 - Verificación: generación del instalador exit 0, arranque de las versiones empaquetada e instalada correcto. No hubo cambios de código tras el último `npm run lint` / `npm test` / `npm run build` en verde; solo cambió la configuración `build.win.icon` de `package.json`.
 - Límite: el `.exe` expone el icono a 32×32; no se añadió un `.ico` multirresolución específico. La instalación de prueba permanece en el perfil del usuario.
+
+## 2026-12-01 — Icono multirresolución y icono de ventana en desarrollo
+
+- Petición: generar un `.ico` multirresolución para mejorar el icono del instalador y del escritorio, y usar el icono propio también en la ventana durante el desarrollo con Electron.
+- Generación: `scripts/make-icon.mjs` (nuevo, `npm run icon:build`) usa `sharp` (ya en devDependencies, sin paquetes nuevos) y escribe `electron/icon.ico` con entradas BMP de 16, 24, 32, 48, 64 y 128 px y una entrada PNG de 256 px. Comprobación del contenedor: tipo 1, 7 entradas con los tamaños y offsets esperados (122.847 bytes).
+- Empaquetado: `build.win.icon` pasa a `electron/icon.ico`; `electron-builder` regeneró `release/StoryCreator Setup 1.0.25.exe` sin avisos de icono.
+- Ventana: `electron/main.js` añade `icon: path.join(__dirname, 'icon.ico')` a `BrowserWindow`, de modo que la ventana de desarrollo también muestra el icono propio.
+- Verificación del `.exe`: `diagnostics/probe_exe_icon.ps1` extrajo con `PrivateExtractIcons` el icono de `release/win-unpacked/StoryCreator.exe` a 16, 24, 32, 48, 64, 128 y 256 px; los siete archivos existen con su tamaño real y una hoja de contactos con 16/32/48/256 mostró el icono morado nítido.
+- Verificación de la ventana en desarrollo: con `vite` en 5173 y `NODE_ENV=development electron . --remote-debugging-port=9333`, CDP confirmó el título `StoryCreator v1.0.25`; `diagnostics/probe_window_icon.ps1` leyó `WM_GETICON` de esa ventana y el PNG de 32 px resultante coincidió byte a byte (SHA-256) con el icono de 32 px del `.ico`; la hoja ampliada de 32 y 16 px mostró el icono morado.
+- Verificación: `npm run lint` PASS; `npm test` PASS (15 archivos, 38/38); `npm run build` PASS; `npm run electron:build` exit 0. Las instancias de prueba de Electron y Vite se cerraron.
+- Límite: el icono de 256 px se reescala desde el PNG de origen de 256×256; no hay arte vectorial distinto para cada tamaño.

@@ -174,6 +174,7 @@ function createWindow() {
     height: 800,
     minWidth: 900,
     minHeight: 600,
+    icon: path.join(__dirname, 'icon.ico'),
     title: `StoryCreator v${app.getVersion()}`,
     backgroundColor: '#0a0a0f',
     webPreferences: {

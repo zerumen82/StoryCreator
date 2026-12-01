@@ -102,4 +102,13 @@
   - `src/App.tsx` fija `document.title = "StoryCreator v<versión>"`, que sustituye el título de la página y por tanto el de la ventana de Electron; `Sidebar.tsx` muestra también `v<versión>` bajo el nombre.
 - Instalador: `npm run electron:build` (ya existía con `electron-builder`) generó `release/StoryCreator Setup 1.0.25.exe` (116.032.061 bytes) y `release/win-unpacked`. El script empaqueta `dist/` y `electron/`, y `release/` está en `.gitignore`.
 - Verificación: `npm run lint` PASS; `npm test` PASS (15 archivos, 38/38); `npm run build` PASS; el bundle contiene `StoryCreator v1.0.25`; el instalador NSIS se generó con código de salida 0.
-- Límite: no se instaló ni abrió el instalador generado; no hay icono de aplicación propio (electron-builder usó el icono por defecto de Electron).
+- Límite inicial (resuelto después): no se instaló ni abrió el instalador generado y electron-builder usaba el icono por defecto de Electron.
+
+## 2026-12-01 — Icono propio y verificación empaquetada
+
+- Icono: `build.win.icon = electron/icon.png` (PNG 256×256 ya existente, morado/violeta). Al reconstruir, electron-builder deja de avisar de icono por defecto; el icono extraído del `.exe` instalado con `System.Drawing.Icon` es el propio.
+- Instalador reconstruido: metadatos `ProductName=StoryCreator`, `ProductVersion=1.0.25`, `FileDescription` y `CompanyName=PillSoftware`.
+- Prueba de instalación real: `release/StoryCreator Setup 1.0.25.exe /S` terminó con código 0 e instaló en `%LOCALAPPDATA%\Programs\StoryCreator`; la app instalada arrancó y, vía CDP (`--remote-debugging-port=9223`), su `document.title` fue `StoryCreator v1.0.25` y el Sidebar mostró `v1.0.25`.
+- Revisión visual de Grupos en `release/win-unpacked` con CDP y capturas: buscar «familia» deja la tarjeta «Familia»; buscar «zzz» muestra «Sin resultados para "zzz"»; al tabular desde el buscador el foco llega a «Editar» y el contenedor de acciones pasa de `opacity: 0` a `opacity: 1` por `focus-within`.
+- Verificación: generación del instalador exit 0, arranque de las versiones empaquetada e instalada correcto. No hubo cambios de código tras el último `npm run lint` / `npm test` / `npm run build` en verde; solo cambió la configuración `build.win.icon` de `package.json`.
+- Límite: el `.exe` expone el icono a 32×32; no se añadió un `.ico` multirresolución específico. La instalación de prueba permanece en el perfil del usuario.

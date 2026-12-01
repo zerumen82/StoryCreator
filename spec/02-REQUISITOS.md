@@ -15,6 +15,6 @@
 
 12. Búsqueda y acciones en los listados: Grupos incorpora búsqueda por nombre, temática, propósito, descripción y miembros; Localizaciones y Grupos muestran «sin resultados» cuando la búsqueda no coincide; las acciones de las tarjetas de personajes, localizaciones y grupos se muestran al enfocar con teclado (`focus-within`) además de al pasar el ratón; el botón Guardar de `EntityModal` queda deshabilitado mientras el nombre esté vacío. PASS con prueba de `EntityModal` y verificación de lint, test (38/38) y build.
 
-13. Versión e instalable: la versión de `package.json` se inyecta en el renderer, aparece en el `Sidebar` y en el título de la ventana (`document.title`); `npm run electron:build` produce `release/StoryCreator Setup 1.0.25.exe`. PASS con lint, test (38/38), build y generación del instalador.
+13. Versión e instalable: la versión de `package.json` se inyecta en el renderer, aparece en el `Sidebar` y en el título de la ventana (`document.title`); `npm run electron:build` produce `release/StoryCreator Setup 1.0.25.exe` con el icono propio `electron/icon.png`. PASS con lint, test (38/38), build, generación del instalador, instalación silenciosa y título correcto en la app instalada.
 
 Estado: trece requisitos verificados con pruebas unitarias, lint y build verdes. Límites externos en `spec/03-PENDIENTES.md`.

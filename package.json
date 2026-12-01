@@ -1,7 +1,7 @@
 {
   "name": "storycreator",
   "private": false,
-  "version": "1.0.25",
+  "version": "1.0.26",
   "description": "StoryCreator - Crea historias, personajes y mundos con IA",
   "author": "PillSoftware",
   "main": "electron/main.js",

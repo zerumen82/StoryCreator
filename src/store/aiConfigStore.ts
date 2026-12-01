@@ -14,18 +14,22 @@ const defaultConfig: AIConfig = {
   apiKey: '',
   model: 'fluffy/l3-8b-stheno-v3.2:latest',
   visionModel: 'huihui_ai/qwen3.5-abliterated:4B',
-  sdEndpoint: 'http://127.0.0.1:8189',
+  sdEndpoint: 'http://127.0.0.1:8188',
   sdCheckpoint: 'juggernautXL_ragnarok.safetensors',
 }
 
 export function migratePersistedAIConfig(stored: Partial<AIConfig> | undefined, version: number): AIConfig {
+  const sdEndpoint =
+    !stored?.sdEndpoint || stored.sdEndpoint === 'http://127.0.0.1:8189'
+      ? defaultConfig.sdEndpoint
+      : stored.sdEndpoint
   const merged: AIConfig = {
     ...defaultConfig,
     ...(stored || {}),
-    sdEndpoint: stored?.sdEndpoint && stored?.sdCheckpoint ? stored.sdEndpoint : defaultConfig.sdEndpoint,
+    sdEndpoint,
     sdCheckpoint: stored?.sdCheckpoint || defaultConfig.sdCheckpoint,
   }
-  if (version < 2 && merged.provider === 'ollama') {
+  if (version < 3 && merged.provider === 'ollama') {
     if (!stored?.model || stored.model === 'llama3') {
       merged.model = defaultConfig.model
     }
@@ -48,7 +52,7 @@ export const useAIConfigStore = create<AIConfigState>()(
     }),
     {
       name: 'storycreator-ai-config',
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const state = persisted as { config?: Partial<AIConfig> } | undefined
         return { config: migratePersistedAIConfig(state?.config, version) }

@@ -63,9 +63,8 @@ function startSdProcess() {
   const dir = getSdDir()
   const python = path.join(path.dirname(dir), 'venv', 'Scripts', 'python.exe')
   if (!fs.existsSync(python) || !fs.existsSync(path.join(dir, 'main.py'))) {
-    const msg = `Instalación SD no encontrada en ${dir}`
-    log('[SD]', msg)
-    return { error: msg }
+    // Instalacion propia no disponible: usar el ComfyUI del usuario (8188) si esta configurado.
+    return { skipped: true }
   }
   log('[SD] Arrancando ComfyUI propio en puerto', SD_PORT)
   try {
@@ -225,7 +224,11 @@ app.whenReady().then(() => {
       return
     }
     const res = startSdProcess()
-    log('[SD] Autostart:', JSON.stringify(res))
+    if (res && res.skipped) {
+      log('[SD] Instalación propia no disponible; se usará ComfyUI externo si está configurado')
+    } else {
+      log('[SD] Autostart:', JSON.stringify(res))
+    }
   }, 3000)
 })
 
